@@ -554,13 +554,8 @@ export class DockController {
         this._tooltip.text = text;
         if (wasHidden) {
             this._tooltip.remove_all_transitions();
-            this._tooltip.opacity = 0;
+            this._tooltip.opacity = 255;
             this._tooltip.show();
-            this._tooltip.ease({
-                opacity: 255,
-                duration: 110,
-                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            });
         }
 
         const [itemX] = item.get_transformed_position();
