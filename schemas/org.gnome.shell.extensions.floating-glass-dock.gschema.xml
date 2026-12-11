@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="floating-glass-dock@mas-alvin.github.io">
+  <enum id="org.gnome.shell.extensions.floating-glass-dock.GlassTheme">
+    <value value="0" nick="auto"/>
+    <value value="1" nick="light"/>
+    <value value="2" nick="dark"/>
+  </enum>
+
+  <enum id="org.gnome.shell.extensions.floating-glass-dock.HideMode">
+    <value value="0" nick="intellihide"/>
+    <value value="1" nick="autohide"/>
+    <value value="2" nick="always-visible"/>
+  </enum>
+
+  <enum id="org.gnome.shell.extensions.floating-glass-dock.ClickAction">
+    <value value="0" nick="focus-or-cycle"/>
+    <value value="1" nick="minimize-or-focus"/>
+    <value value="2" nick="launch-new"/>
+  </enum>
+
+  <enum id="org.gnome.shell.extensions.floating-glass-dock.IndicatorStyle">
+    <value value="0" nick="dot"/>
+    <value value="1" nick="pill"/>
+    <value value="2" nick="none"/>
+  </enum>
+
+  <enum id="org.gnome.shell.extensions.floating-glass-dock.AppsButtonPos">
+    <value value="0" nick="right"/>
+    <value value="1" nick="left"/>
+    <value value="2" nick="hidden"/>
+  </enum>
+
+  <enum id="org.gnome.shell.extensions.floating-glass-dock.ShadowMode">
+    <value value="0" nick="none"/>
+    <value value="1" nick="outside"/>
+    <value value="2" nick="inside"/>
+  </enum>
+
+  <schema id="org.gnome.shell.extensions.floating-glass-dock" path="/org/gnome/shell/extensions/floating-glass-dock/">
+    <key name="glass-theme" enum="org.gnome.shell.extensions.floating-glass-dock.GlassTheme">
+      <default>'auto'</default>
+      <summary>Dock glass theme</summary>
+      <description>Adaptive glass theme following system light/dark mode, or forced light/dark glass.</description>
+    </key>
+
+    <key name="glass-opacity" type="i">
+      <range min="10" max="90"/>
+      <default>32</default>
+      <summary>Dock background opacity percentage</summary>
+    </key>
+
+    <key name="enable-blur" type="b">
+      <default>true</default>
+      <summary>Enable frosted background blur</summary>
+      <description>Apply real-time background blur behind the floating dock pill.</description>
+    </key>
+
+    <key name="blur-radius" type="i">
+      <range min="0" max="64"/>
+      <default>28</default>
+      <summary>Dock background blur radius</summary>
+    </key>
+
+    <key name="blur-brightness" type="i">
+      <range min="40" max="100"/>
+      <default>90</default>
+      <summary>Dock background blur brightness percentage</summary>
+    </key>
+
+    <key name="icon-size" type="i">
+      <range min="32" max="72"/>
+      <default>46</default>
+      <summary>Dock icon size in pixels</summary>
+    </key>
+
+    <key name="dock-radius" type="i">
+      <range min="8" max="32"/>
+      <default>20</default>
+      <summary>Dock corner radius in pixels</summary>
+    </key>
+
+    <key name="bottom-margin" type="i">
+      <range min="0" max="28"/>
+      <default>8</default>
+      <summary>Distance from bottom screen edge in pixels</summary>
+    </key>
+
+    <key name="icon-spacing" type="i">
+      <range min="2" max="16"/>
+      <default>6</default>
+      <summary>Horizontal spacing between dock icons in pixels</summary>
+    </key>
+
+    <key name="dock-vpadding" type="i">
+      <range min="4" max="18"/>
+      <default>10</default>
+      <summary>Symmetric vertical padding inside the dock pill</summary>
+    </key>
+
+    <key name="border-enabled" type="b">
+      <default>true</default>
+      <summary>Enable dock border</summary>
+    </key>
+
+    <key name="border-width" type="i">
+      <range min="0" max="6"/>
+      <default>1</default>
+      <summary>Dock border thickness in pixels</summary>
+    </key>
+
+    <key name="border-color" type="s">
+      <default>'#ffffff'</default>
+      <summary>Dock border color</summary>
+    </key>
+
+    <key name="border-opacity" type="i">
+      <range min="0" max="100"/>
+      <default>35</default>
+      <summary>Dock border opacity percentage</summary>
+    </key>
+
+    <key name="shadow-mode" enum="org.gnome.shell.extensions.floating-glass-dock.ShadowMode">
+      <default>'none'</default>
+      <summary>Dock shadow mode</summary>
+    </key>
+
+    <key name="shadow-intensity" type="i">
+      <range min="0" max="100"/>
+      <default>35</default>
+      <summary>Dock shadow intensity percentage</summary>
+    </key>
+
+    <key name="shadow-blur" type="i">
+      <range min="0" max="48"/>
+      <default>18</default>
+      <summary>Dock shadow blur radius in pixels</summary>
+    </key>
+
+    <key name="shadow-color" type="s">
+      <default>'#000000'</default>
+      <summary>Dock shadow color</summary>
+    </key>
+
+    <key name="enable-magnification" type="b">
+      <default>true</default>
+      <summary>Enable macOS-style hover magnification</summary>
+    </key>
+
+    <key name="magnification-scale" type="d">
+      <range min="1.1" max="1.8"/>
+      <default>1.42</default>
+      <summary>Peak icon scale factor on hover</summary>
+    </key>
+
+    <key name="indicator-style" enum="org.gnome.shell.extensions.floating-glass-dock.IndicatorStyle">
+      <default>'dot'</default>
+      <summary>Running application indicator style</summary>
+    </key>
+
+    <key name="show-tooltip" type="b">
+      <default>true</default>
+      <summary>Show floating label above hovered dock icons</summary>
+    </key>
+
+    <key name="hide-mode" enum="org.gnome.shell.extensions.floating-glass-dock.HideMode">
+      <default>'always-visible'</default>
+      <summary>Dock visibility and auto-hide mode</summary>
+    </key>
+
+    <key name="reserve-space" type="b">
+      <default>true</default>
+      <summary>Reserve screen space for dock</summary>
+      <description>When always visible, prevent maximized windows from overlapping behind the dock.</description>
+    </key>
+
+    <key name="replace-overview-dash" type="b">
+      <default>true</default>
+      <summary>Keep Floating Glass Dock in Overview and Show Apps</summary>
+      <description>Hide the built-in GNOME Overview dash and keep Floating Glass Dock active in Show Applications.</description>
+    </key>
+
+    <key name="click-action" enum="org.gnome.shell.extensions.floating-glass-dock.ClickAction">
+      <default>'focus-or-cycle'</default>
+      <summary>Action when clicking a running app icon</summary>
+    </key>
+
+    <key name="show-running-unpinned" type="b">
+      <default>true</default>
+      <summary>Show running applications that are not pinned</summary>
+    </key>
+
+    <key name="apps-button-position" enum="org.gnome.shell.extensions.floating-glass-dock.AppsButtonPos">
+      <default>'right'</default>
+      <summary>Position of the Show Applications grid button</summary>
+    </key>
+
+    <key name="show-downloads-folder" type="b">
+      <default>true</default>
+      <summary>Show Downloads folder shortcut on the right side of the dock</summary>
+    </key>
+
+    <key name="show-trash" type="b">
+      <default>true</default>
+      <summary>Show Trash bin shortcut on the right side of the dock</summary>
+    </key>
+  </schema>
+</schemalist>

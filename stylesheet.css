@@ -1,0 +1,42 @@
+/* Floating Glass Dock styling */
+
+.fgd-hit-box,
+.fgd-hit-box:hover,
+.fgd-hit-box:focus {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+.fgd-dock-pill {
+    box-shadow: none;
+}
+
+.fgd-item,
+.fgd-item:hover,
+.fgd-item:focus,
+.fgd-item:active,
+.fgd-item:checked,
+.fgd-icon-bin,
+.fgd-icon-bin:hover,
+.fgd-icon-bin:focus,
+.fgd-icon-bin:active {
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+}
+
+.fgd-utility-icon {
+    color: #ffffff;
+}
+
+.fgd-tooltip {
+    box-shadow: none;
+}
+
+.fgd-edge-sensor {
+    background-color: transparent;
+}

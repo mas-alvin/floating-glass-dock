@@ -1,0 +1,14 @@
+{
+  "name": "Floating Glass Dock",
+  "description": "A sleek, macOS-inspired floating glass dock for the GNOME desktop with smooth hover magnification, running indicators, Trash monitor, and smart intellihide.",
+  "uuid": "floating-glass-dock@mas-alvin.github.io",
+  "gettext-domain": "floating-glass-dock@mas-alvin.github.io",
+  "settings-schema": "org.gnome.shell.extensions.floating-glass-dock",
+  "shell-version": [
+    "46",
+    "47",
+    "48",
+    "49",
+    "50"
+  ]
+}
