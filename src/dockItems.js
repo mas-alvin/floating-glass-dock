@@ -32,6 +32,7 @@ const BaseDockItem = GObject.registerClass({
         this._contextMenu = null;
         this._menuManager = null;
         this._isDestroyed = false;
+        this._bounceGen = 0;
 
         this._iconBin = new St.Bin({
             x_align: Clutter.ActorAlign.CENTER,
@@ -84,11 +85,15 @@ const BaseDockItem = GObject.registerClass({
     }
 
     playClickFeedback(strongBounce = false) {
-        const iconSize = this._settings.get_int('icon-size');
-        const jump = strongBounce
-            ? Math.max(9, Math.round(iconSize * 0.24))
-            : Math.max(4, Math.round(iconSize * 0.10));
+        if (strongBounce && this._settings.get_boolean('enable-launch-bounce')) {
+            this.startLaunchBounce();
+            return;
+        }
 
+        const iconSize = this._settings.get_int('icon-size');
+        const jump = Math.max(4, Math.round(iconSize * 0.10));
+
+        this._bounceGen++;
         this._clickWrapper.remove_all_transitions();
         this._clickWrapper.ease({
             scale_x: 0.90,
@@ -103,22 +108,91 @@ const BaseDockItem = GObject.registerClass({
                     scale_x: 1.0,
                     scale_y: 1.0,
                     translation_y: -jump,
-                    duration: 130,
+                    duration: 120,
                     mode: Clutter.AnimationMode.EASE_OUT_QUAD,
                     onComplete: () => {
                         if (this._isDestroyed || !this._clickWrapper)
                             return;
                         this._clickWrapper.ease({
                             translation_y: 0,
-                            duration: strongBounce ? 220 : 150,
-                            mode: strongBounce
-                                ? Clutter.AnimationMode.EASE_OUT_BOUNCE
-                                : Clutter.AnimationMode.EASE_OUT_QUAD,
+                            duration: 140,
+                            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
                         });
                     },
                 });
             },
         });
+    }
+
+    startLaunchBounce(isStillStartingFn = null) {
+        if (!this._settings.get_boolean('enable-launch-bounce')) {
+            this.playClickFeedback(false);
+            return;
+        }
+
+        const gen = ++this._bounceGen;
+        const jump = Math.max(6, this._settings.get_int('bounce-height'));
+        const minBounces = Math.max(1, this._settings.get_int('bounce-count'));
+        const maxBounces = Math.max(minBounces, 8);
+        let completed = 0;
+
+        const runOneBounce = () => {
+            if (this._isDestroyed || !this._clickWrapper || gen !== this._bounceGen)
+                return;
+
+            this._clickWrapper.remove_all_transitions();
+            this._clickWrapper.ease({
+                scale_x: 1.0,
+                scale_y: 1.0,
+                translation_y: -jump,
+                duration: 175,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onComplete: () => {
+                    if (this._isDestroyed || !this._clickWrapper || gen !== this._bounceGen)
+                        return;
+                    this._clickWrapper.ease({
+                        translation_y: 0,
+                        duration: 185,
+                        mode: Clutter.AnimationMode.EASE_IN_QUAD,
+                        onComplete: () => {
+                            if (this._isDestroyed || !this._clickWrapper || gen !== this._bounceGen)
+                                return;
+                            completed++;
+                            const keepGoing = completed < minBounces ||
+                                (completed < maxBounces && Boolean(isStillStartingFn?.()));
+                            if (keepGoing) {
+                                runOneBounce();
+                            } else {
+                                this._clickWrapper.translation_y = 0;
+                            }
+                        },
+                    });
+                },
+            });
+        };
+
+        this._clickWrapper.remove_all_transitions();
+        this._clickWrapper.ease({
+            scale_x: 0.90,
+            scale_y: 0.90,
+            translation_y: 2,
+            duration: 60,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onComplete: () => {
+                if (this._isDestroyed || !this._clickWrapper || gen !== this._bounceGen)
+                    return;
+                runOneBounce();
+            },
+        });
+    }
+
+    stopLaunchBounce() {
+        this._bounceGen++;
+        if (this._clickWrapper) {
+            this._clickWrapper.remove_all_transitions();
+            this._clickWrapper.set_scale(1.0, 1.0);
+            this._clickWrapper.translation_y = 0;
+        }
     }
 
     triggerPrimaryClick() {}
@@ -145,6 +219,7 @@ const BaseDockItem = GObject.registerClass({
 
     destroy() {
         this._isDestroyed = true;
+        this._bounceGen++;
         this._clickWrapper?.remove_all_transitions();
         this._iconBin?.remove_all_transitions();
         if (this._contextMenu) {
@@ -180,7 +255,7 @@ export const DockAppItem = GObject.registerClass({
                 return Clutter.EVENT_STOP;
             }
             if (btn === 2) {
-                this.playClickFeedback(true);
+                this.startLaunchBounce(() => this._app.state === Shell.AppState.STARTING);
                 this._app.open_new_window(-1);
                 return Clutter.EVENT_STOP;
             }
@@ -233,17 +308,19 @@ export const DockAppItem = GObject.registerClass({
     triggerPrimaryClick() {
         const windows = this._app.get_windows().filter(w => !w.skip_taskbar);
         if (windows.length === 0) {
-            this.playClickFeedback(true);
+            this.startLaunchBounce(() => this._app.state === Shell.AppState.STARTING);
+            this._app.open_new_window(-1);
+            return;
+        }
+
+        const action = this._settings.get_string('click-action') || 'focus-or-cycle';
+        if (action === 'launch-new') {
+            this.startLaunchBounce(() => this._app.state === Shell.AppState.STARTING);
             this._app.open_new_window(-1);
             return;
         }
 
         this.playClickFeedback(false);
-        const action = this._settings.get_string('click-action') || 'focus-or-cycle';
-        if (action === 'launch-new') {
-            this._app.open_new_window(-1);
-            return;
-        }
 
         const focusWin = global.display.focus_window;
         const appHasFocus = focusWin && windows.includes(focusWin);
@@ -284,7 +361,7 @@ export const DockAppItem = GObject.registerClass({
         if (this._app.can_open_new_window?.()) {
             const newWin = new PopupMenu.PopupMenuItem('New Window');
             newWin.connect('activate', () => {
-                this.playClickFeedback(true);
+                this.startLaunchBounce(() => this._app.state === Shell.AppState.STARTING);
                 this._app.open_new_window(-1);
             });
             menu.addMenuItem(newWin);

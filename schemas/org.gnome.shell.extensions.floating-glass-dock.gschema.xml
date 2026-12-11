@@ -162,6 +162,24 @@
       <summary>Show floating label above hovered dock icons</summary>
     </key>
 
+    <key name="enable-launch-bounce" type="b">
+      <default>true</default>
+      <summary>Enable macOS-style launch bounce animation</summary>
+      <description>Bounce the dock icon up and down repeatedly when launching an application.</description>
+    </key>
+
+    <key name="bounce-height" type="i">
+      <range min="6" max="32"/>
+      <default>16</default>
+      <summary>Launch bounce height in pixels</summary>
+    </key>
+
+    <key name="bounce-count" type="i">
+      <range min="1" max="8"/>
+      <default>3</default>
+      <summary>Minimum number of bounces when launching an app</summary>
+    </key>
+
     <key name="hide-mode" enum="org.gnome.shell.extensions.floating-glass-dock.HideMode">
       <default>'always-visible'</default>
       <summary>Dock visibility and auto-hide mode</summary>

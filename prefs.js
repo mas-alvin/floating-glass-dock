@@ -196,6 +196,30 @@ export default class FloatingGlassDockPreferences extends ExtensionPreferences {
             settings, 'show-tooltip', 'Show Hover Label', 'Display app name above the hovered icon.'
         ));
 
+        effectsGroup.add(this._switchRow(
+            settings,
+            'enable-launch-bounce',
+            'Launch Bounce Animation',
+            'Bounce the dock icon up and down repeatedly when launching an application.'
+        ));
+        const bounceHeightRow = this._scaleRow(
+            settings, 'bounce-height', 'Bounce Height (px)', null, 6, 32, 1, [8, 16, 24, 30]
+        );
+        const bounceCountRow = this._scaleRow(
+            settings, 'bounce-count', 'Bounce Count',
+            'Number of jumps when opening an app (continues longer if still loading).',
+            1, 8, 1, [1, 3, 5, 8]
+        );
+        const syncBounceSens = () => {
+            const on = settings.get_boolean('enable-launch-bounce');
+            bounceHeightRow.set_sensitive(on);
+            bounceCountRow.set_sensitive(on);
+        };
+        syncBounceSens();
+        settings.connect('changed::enable-launch-bounce', syncBounceSens);
+        effectsGroup.add(bounceHeightRow);
+        effectsGroup.add(bounceCountRow);
+
         page.add(effectsGroup);
         return page;
     }

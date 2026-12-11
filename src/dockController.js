@@ -36,6 +36,7 @@ export class DockController {
         this._isHidden = false;
         this._rebuildIdleId = 0;
         this._strutBox = null;
+        this._lastDockSignature = '';
         this._dashWasVisible = Main.overview.dash?.visible ?? true;
 
         // Outer hit box extends down to the very bottom screen pixel so hovering at the
@@ -118,7 +119,7 @@ export class DockController {
                 'icon-size', 'show-running-unpinned', 'apps-button-position',
                 'show-downloads-folder', 'show-trash',
             ].includes(key)) {
-                this._scheduleRebuild();
+                this._scheduleRebuild(true);
             }
         }, this);
 
@@ -127,8 +128,8 @@ export class DockController {
             this._updateRunningStates();
         }, this);
 
-        this._appFavorites.connectObject('changed', () => this._scheduleRebuild(), this);
-        this._appSystem.connectObject('app-state-changed', () => this._scheduleRebuild(), this);
+        this._appFavorites.connectObject('changed', () => this._scheduleRebuild(true), this);
+        this._appSystem.connectObject('app-state-changed', () => this._scheduleRebuild(false), this);
         this._windowTracker.connectObject('notify::focus-app', () => this._updateRunningStates(), this);
         global.display.connectObject('notify::focus-window', () => this._updateRunningStates(), this);
         Main.layoutManager.connectObject('monitors-changed', () => {
@@ -220,7 +221,46 @@ export class DockController {
         return bestDist <= this._settings.get_int('icon-size') ? best : null;
     }
 
-    _scheduleRebuild() {
+    _computeDesiredAppsAndSignature() {
+        const favApps = this._appFavorites.getFavorites().filter(Boolean);
+        const addedIds = new Set();
+        const orderedApps = [];
+
+        for (const app of favApps) {
+            const id = app.get_id();
+            if (id)
+                addedIds.add(id);
+            orderedApps.push(app);
+        }
+
+        if (this._settings.get_boolean('show-running-unpinned')) {
+            for (const app of this._appSystem.get_running()) {
+                if (!app)
+                    continue;
+                const id = app.get_id();
+                if (id && addedIds.has(id))
+                    continue;
+                const visibleWins = app.get_windows().filter(w => !w.skip_taskbar);
+                if (visibleWins.length === 0)
+                    continue;
+                orderedApps.push(app);
+            }
+        }
+
+        const appSig = orderedApps.map(a => a.get_id() || a.get_name()).join(',');
+        const utilSig = [
+            this._settings.get_int('icon-size'),
+            this._settings.get_string('apps-button-position'),
+            this._settings.get_boolean('show-downloads-folder'),
+            this._settings.get_boolean('show-trash'),
+        ].join('|');
+
+        return {orderedApps, signature: `${appSig}::${utilSig}`};
+    }
+
+    _scheduleRebuild(force = false) {
+        if (force)
+            this._lastDockSignature = '';
         if (this._rebuildIdleId)
             return;
         this._rebuildIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
@@ -231,6 +271,14 @@ export class DockController {
     }
 
     _rebuildDock() {
+        const {orderedApps, signature} = this._computeDesiredAppsAndSignature();
+        if (signature === this._lastDockSignature && this._items.length > 0) {
+            this._updateRunningStates();
+            this._intellihide.scheduleEvaluate();
+            return;
+        }
+        this._lastDockSignature = signature;
+
         this._hideTooltip();
         this._magnifier.clear();
         for (const item of this._items)
@@ -253,33 +301,8 @@ export class DockController {
             }));
         }
 
-        // Pinned favorite apps
-        const favApps = this._appFavorites.getFavorites();
-        const addedIds = new Set();
-        for (const app of favApps) {
-            if (!app)
-                continue;
-            const id = app.get_id();
-            if (id)
-                addedIds.add(id);
+        for (const app of orderedApps)
             this._addAppItem(app, palette, hoverCb);
-        }
-
-        // Unpinned running apps
-        if (this._settings.get_boolean('show-running-unpinned')) {
-            const running = this._appSystem.get_running();
-            for (const app of running) {
-                if (!app)
-                    continue;
-                const id = app.get_id();
-                if (id && addedIds.has(id))
-                    continue;
-                const visibleWins = app.get_windows().filter(w => !w.skip_taskbar);
-                if (visibleWins.length === 0)
-                    continue;
-                this._addAppItem(app, palette, hoverCb);
-            }
-        }
 
         // Right utility items
         const rightItems = [];
