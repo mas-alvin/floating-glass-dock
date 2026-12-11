@@ -1,8 +1,10 @@
 import GLib from 'gi://GLib';
 
+const SPRING_OMEGA = 14.0;
+
 /**
- * Applies smooth 60fps interpolated macOS-style hover magnification, dynamic per-icon
- * horizontal spacing so magnified icons never overlap, and dynamic dock width expansion.
+ * Applies critically-damped spring hover magnification, dynamic per-icon
+ * horizontal spacing, and smooth dock width adaptation.
  */
 export class DockMagnifier {
     /**
@@ -15,15 +17,20 @@ export class DockMagnifier {
         this._states = new WeakMap();
         this._trackedItems = [];
         this._animId = 0;
+        this._lastTickUs = 0;
     }
 
     _stateFor(item) {
         let s = this._states.get(item);
         if (!s) {
-            s = {current: 1.0, target: 1.0, lastSlotWidth: -1};
+            s = {current: 1.0, target: 1.0, velocity: 0.0, lastSlotWidth: -1};
             this._states.set(item, s);
         }
         return s;
+    }
+
+    getScale(item) {
+        return this._states.get(item)?.current ?? 1.0;
     }
 
     /**
@@ -84,6 +91,7 @@ export class DockMagnifier {
             state.target = 1.0;
             if (!animate) {
                 state.current = 1.0;
+                state.velocity = 0.0;
                 if (state.lastSlotWidth !== -1) {
                     item.set_width(-1);
                     state.lastSlotWidth = -1;
@@ -112,9 +120,15 @@ export class DockMagnifier {
         if (this._animId)
             return;
 
-        this._animId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
+        this._lastTickUs = GLib.get_monotonic_time();
+        this._animId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 8, () => {
+            const nowUs = GLib.get_monotonic_time();
+            const dt = Math.min(0.032, Math.max(0.001, (nowUs - this._lastTickUs) / 1000000));
+            this._lastTickUs = nowUs;
+
             const iconSize = this._settings.get_int('icon-size');
             const hoverSpacing = Math.max(0, this._settings.get_int('hover-spacing'));
+            const exp = Math.exp(-SPRING_OMEGA * dt);
             let settled = true;
 
             for (const item of this._trackedItems) {
@@ -125,12 +139,18 @@ export class DockMagnifier {
                     continue;
 
                 const state = this._stateFor(item);
-                const diff = state.target - state.current;
-                if (Math.abs(diff) > 0.002) {
-                    state.current += diff * 0.24;
+                const dx = state.current - state.target;
+                const v = state.velocity;
+
+                if (Math.abs(dx) > 0.0012 || Math.abs(v) > 0.004) {
+                    const nextX = (dx + (v + SPRING_OMEGA * dx) * dt) * exp;
+                    const nextV = (v - (v + SPRING_OMEGA * dx) * SPRING_OMEGA * dt) * exp;
+                    state.current = Math.max(1.0, state.target + nextX);
+                    state.velocity = nextV;
                     settled = false;
                 } else {
                     state.current = state.target;
+                    state.velocity = 0.0;
                 }
 
                 targetActor.set_scale(state.current, state.current);

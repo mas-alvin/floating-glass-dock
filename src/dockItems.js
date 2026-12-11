@@ -47,11 +47,10 @@ const BaseDockItem = GObject.registerClass({
         });
         this._iconBin.set_pivot_point(0.5, 1.0);
 
-        this._clickWrapper = new St.Bin({
+        this._clickWrapper = new St.Widget({
             can_focus: false,
             track_hover: false,
-            x_align: Clutter.ActorAlign.CENTER,
-            y_align: Clutter.ActorAlign.CENTER,
+            layout_manager: new Clutter.FixedLayout(),
             style: 'background-color: transparent; background-image: none; border: none; box-shadow: none; outline: none;',
         });
         this._clickWrapper.set_pivot_point(0.5, 0.5);
@@ -81,14 +80,35 @@ const BaseDockItem = GObject.registerClass({
         this.add_child(this._indicatorSlot);
     }
 
-    setIconChild(actor) {
-        if (actor) {
-            actor.reactive = false;
-            actor.can_focus = false;
-            actor.track_hover = false;
-            actor.set_style?.('background-color: transparent; background-image: none; border: none; box-shadow: none; outline: none;');
-        }
-        this._clickWrapper.set_child(actor);
+    _resolveHdIconSize(displaySize) {
+        return displaySize > 64 ? 256 : 128;
+    }
+
+    _applyTrilinearFiltering(actor) {
+        if (!actor)
+            return;
+        actor.minification_filter = Clutter.ScalingFilter.TRILINEAR;
+        actor.magnification_filter = Clutter.ScalingFilter.LINEAR;
+        for (const ch of actor.get_children?.() ?? [])
+            this._applyTrilinearFiltering(ch);
+    }
+
+    setIconChild(actor, slotSize, displaySize = slotSize, hdSize = displaySize) {
+        this._clickWrapper.destroy_all_children();
+        if (!actor)
+            return;
+        actor.reactive = false;
+        actor.can_focus = false;
+        actor.track_hover = false;
+        actor.set_style?.('background-color: transparent; background-image: none; border: none; box-shadow: none; outline: none;');
+        actor.set_size(hdSize, hdSize);
+        actor.set_position((slotSize - hdSize) / 2, (slotSize - hdSize) / 2);
+        actor.set_pivot_point(0.5, 0.5);
+        const ratio = hdSize > 0 ? displaySize / hdSize : 1.0;
+        actor.set_scale(ratio, ratio);
+        this._applyTrilinearFiltering(actor);
+        actor.connect('child-added', (_parent, child) => this._applyTrilinearFiltering(child));
+        this._clickWrapper.add_child(actor);
     }
 
     _clearFocusAndPseudoClasses() {
@@ -309,11 +329,12 @@ export const DockAppItem = GObject.registerClass({
     updateVisuals(palette) {
         this._palette = palette;
         const iconSize = this._settings.get_int('icon-size');
+        const hdSize = this._resolveHdIconSize(iconSize);
 
-        const tex = this._app.create_icon_texture(iconSize);
-        this.setIconChild(tex);
+        const tex = this._app.create_icon_texture(hdSize);
         this._iconBin.set_size(iconSize, iconSize);
         this._clickWrapper.set_size(iconSize, iconSize);
+        this.setIconChild(tex, iconSize, iconSize, hdSize);
 
         this.updateRunningState(palette);
     }
@@ -462,14 +483,16 @@ export const DockActionItem = GObject.registerClass({
 
     updateVisuals() {
         const iconSize = this._settings.get_int('icon-size');
+        const displaySize = Math.round(iconSize * 0.88);
+        const hdSize = this._resolveHdIconSize(displaySize);
         const icon = new St.Icon({
             icon_name: this._iconName,
-            icon_size: Math.round(iconSize * 0.88),
+            icon_size: hdSize,
             style_class: 'fgd-utility-icon',
         });
-        this.setIconChild(icon);
         this._iconBin.set_size(iconSize, iconSize);
         this._clickWrapper.set_size(iconSize, iconSize);
+        this.setIconChild(icon, iconSize, displaySize, hdSize);
     }
 });
 
@@ -540,18 +563,20 @@ export const DockTrashItem = GObject.registerClass({
 
     updateVisuals() {
         const iconSize = this._settings.get_int('icon-size');
+        const displaySize = Math.round(iconSize * 0.90);
+        const hdSize = this._resolveHdIconSize(displaySize);
         const iconName = this._hasItems ? 'user-trash-full' : 'user-trash';
         const icon = new St.Icon({
             gicon: new Gio.ThemedIcon({
                 name: iconName,
                 use_default_fallbacks: true,
             }),
-            icon_size: Math.round(iconSize * 0.90),
+            icon_size: hdSize,
             style_class: 'fgd-utility-icon',
         });
-        this.setIconChild(icon);
         this._iconBin.set_size(iconSize, iconSize);
         this._clickWrapper.set_size(iconSize, iconSize);
+        this.setIconChild(icon, iconSize, displaySize, hdSize);
     }
 
     _refreshTrashState() {

@@ -6,6 +6,7 @@ import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
 const PIXEL_EPSILON = 1 / 1024;
+const HEADROOM = 1.35;
 
 const BLUR_STYLE_META = {
     gaussian: {mode: 0.0},
@@ -181,29 +182,35 @@ function coversCapture(rectangles, geometry) {
 }
 
 const PASS1_DECLARATIONS = `
-uniform float u_width;
-uniform float u_height;
+uniform float u_cap_w;
+uniform float u_cap_h;
+uniform float u_src_max_x;
+uniform float u_src_max_y;
 uniform float u_blur_radius;
 uniform float u_blur_mode;
+
+vec4 fgdSampleCap(vec2 uv) {
+    return texture2D(cogl_sampler0, clamp(uv, vec2(0.0005), vec2(u_src_max_x, u_src_max_y)));
+}
 `;
 
 const PASS1_CODE = `
 vec2 uv = cogl_tex_coord_in[0].xy;
-vec2 texel = 1.0 / vec2(max(1.0, u_width), max(1.0, u_height));
+float texelX = 1.0 / max(1.0, u_cap_w);
 float radius = clamp(u_blur_radius, 0.0, 64.0);
-vec4 col = texture2D(cogl_sampler0, uv);
+vec4 col = fgdSampleCap(uv);
 
 if (u_blur_mode >= 4.5) {
-    float stepX = max(1.0, radius * 0.20) * texel.x;
+    float stepX = max(1.0, radius * 0.20) * texelX;
     vec4 sum = col;
-    sum += texture2D(cogl_sampler0, clamp(uv + vec2(-4.0 * stepX, 0.0), vec2(0.001), vec2(0.999)));
-    sum += texture2D(cogl_sampler0, clamp(uv + vec2(-3.0 * stepX, 0.0), vec2(0.001), vec2(0.999)));
-    sum += texture2D(cogl_sampler0, clamp(uv + vec2(-2.0 * stepX, 0.0), vec2(0.001), vec2(0.999)));
-    sum += texture2D(cogl_sampler0, clamp(uv + vec2(-1.0 * stepX, 0.0), vec2(0.001), vec2(0.999)));
-    sum += texture2D(cogl_sampler0, clamp(uv + vec2( 1.0 * stepX, 0.0), vec2(0.001), vec2(0.999)));
-    sum += texture2D(cogl_sampler0, clamp(uv + vec2( 2.0 * stepX, 0.0), vec2(0.001), vec2(0.999)));
-    sum += texture2D(cogl_sampler0, clamp(uv + vec2( 3.0 * stepX, 0.0), vec2(0.001), vec2(0.999)));
-    sum += texture2D(cogl_sampler0, clamp(uv + vec2( 4.0 * stepX, 0.0), vec2(0.001), vec2(0.999)));
+    sum += fgdSampleCap(uv + vec2(-4.0 * stepX, 0.0));
+    sum += fgdSampleCap(uv + vec2(-3.0 * stepX, 0.0));
+    sum += fgdSampleCap(uv + vec2(-2.0 * stepX, 0.0));
+    sum += fgdSampleCap(uv + vec2(-1.0 * stepX, 0.0));
+    sum += fgdSampleCap(uv + vec2( 1.0 * stepX, 0.0));
+    sum += fgdSampleCap(uv + vec2( 2.0 * stepX, 0.0));
+    sum += fgdSampleCap(uv + vec2( 3.0 * stepX, 0.0));
+    sum += fgdSampleCap(uv + vec2( 4.0 * stepX, 0.0));
     cogl_color_out = vec4(sum.rgb / 9.0, 1.0);
 } else {
     float spread = radius * (
@@ -211,19 +218,15 @@ if (u_blur_mode >= 4.5) {
         u_blur_mode < 1.5 ? 0.72 :
         u_blur_mode < 2.5 ? 0.48 : 0.25
     );
-    float o1 = max(0.5, spread * 0.28) * texel.x;
-    float o2 = max(1.0, spread * 0.56) * texel.x;
-    float o3 = max(1.5, spread * 0.85) * texel.x;
-    float o4 = max(2.0, spread * 1.15) * texel.x;
+    float o1 = max(0.5, spread * 0.28) * texelX;
+    float o2 = max(1.0, spread * 0.56) * texelX;
+    float o3 = max(1.5, spread * 0.85) * texelX;
+    float o4 = max(2.0, spread * 1.15) * texelX;
     vec4 sum = col * 0.22;
-    sum += (texture2D(cogl_sampler0, clamp(uv - vec2(o1, 0.0), vec2(0.001), vec2(0.999))) +
-            texture2D(cogl_sampler0, clamp(uv + vec2(o1, 0.0), vec2(0.001), vec2(0.999)))) * 0.18;
-    sum += (texture2D(cogl_sampler0, clamp(uv - vec2(o2, 0.0), vec2(0.001), vec2(0.999))) +
-            texture2D(cogl_sampler0, clamp(uv + vec2(o2, 0.0), vec2(0.001), vec2(0.999)))) * 0.12;
-    sum += (texture2D(cogl_sampler0, clamp(uv - vec2(o3, 0.0), vec2(0.001), vec2(0.999))) +
-            texture2D(cogl_sampler0, clamp(uv + vec2(o3, 0.0), vec2(0.001), vec2(0.999)))) * 0.06;
-    sum += (texture2D(cogl_sampler0, clamp(uv - vec2(o4, 0.0), vec2(0.001), vec2(0.999))) +
-            texture2D(cogl_sampler0, clamp(uv + vec2(o4, 0.0), vec2(0.001), vec2(0.999)))) * 0.03;
+    sum += (fgdSampleCap(uv - vec2(o1, 0.0)) + fgdSampleCap(uv + vec2(o1, 0.0))) * 0.18;
+    sum += (fgdSampleCap(uv - vec2(o2, 0.0)) + fgdSampleCap(uv + vec2(o2, 0.0))) * 0.12;
+    sum += (fgdSampleCap(uv - vec2(o3, 0.0)) + fgdSampleCap(uv + vec2(o3, 0.0))) * 0.06;
+    sum += (fgdSampleCap(uv - vec2(o4, 0.0)) + fgdSampleCap(uv + vec2(o4, 0.0))) * 0.03;
     cogl_color_out = vec4(sum.rgb, 1.0);
 }
 `;
@@ -235,6 +238,14 @@ uniform float u_radius;
 uniform float u_blur_mode;
 uniform float u_blur_radius;
 uniform float u_brightness;
+uniform float u_src_scale_x;
+uniform float u_src_scale_y;
+uniform float u_src_max_x;
+uniform float u_src_max_y;
+uniform float u_p1_scale_x;
+uniform float u_p1_scale_y;
+uniform float u_p1_max_x;
+uniform float u_p1_max_y;
 
 float fgdHash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -244,6 +255,16 @@ float fgdRoundedSdf(vec2 p, vec2 halfSize, float r) {
     vec2 q = abs(p) - halfSize + vec2(r);
     return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
+
+vec4 fgdSmooth(vec2 uv) {
+    vec2 su = clamp(uv * vec2(u_p1_scale_x, u_p1_scale_y), vec2(0.0005), vec2(u_p1_max_x, u_p1_max_y));
+    return texture2D(cogl_sampler0, su);
+}
+
+vec4 fgdSharp(vec2 uv) {
+    vec2 su = clamp(uv * vec2(u_src_scale_x, u_src_scale_y), vec2(0.0005), vec2(u_src_max_x, u_src_max_y));
+    return texture2D(cogl_sampler1, su);
+}
 `;
 
 const OUTPUT_CODE = `
@@ -251,8 +272,8 @@ vec2 uv = cogl_tex_coord_in[0].xy;
 vec2 size = vec2(max(1.0, u_width), max(1.0, u_height));
 vec2 texel = 1.0 / size;
 float strength = clamp(u_blur_radius, 0.0, 64.0);
-vec4 smoothCol = texture2D(cogl_sampler0, uv);
-vec4 sharpCol = texture2D(cogl_sampler1, uv);
+vec4 smoothCol = fgdSmooth(uv);
+vec4 sharpCol = fgdSharp(uv);
 vec4 col = smoothCol;
 
 if (u_blur_mode < 0.5) {
@@ -261,38 +282,27 @@ if (u_blur_mode < 0.5) {
     float o3 = max(1.5, strength * 0.85) * texel.y;
     float o4 = max(2.0, strength * 1.15) * texel.y;
     vec4 sum = smoothCol * 0.22;
-    sum += (texture2D(cogl_sampler0, clamp(uv - vec2(0.0, o1), vec2(0.001), vec2(0.999))) +
-            texture2D(cogl_sampler0, clamp(uv + vec2(0.0, o1), vec2(0.001), vec2(0.999)))) * 0.18;
-    sum += (texture2D(cogl_sampler0, clamp(uv - vec2(0.0, o2), vec2(0.001), vec2(0.999))) +
-            texture2D(cogl_sampler0, clamp(uv + vec2(0.0, o2), vec2(0.001), vec2(0.999)))) * 0.12;
-    sum += (texture2D(cogl_sampler0, clamp(uv - vec2(0.0, o3), vec2(0.001), vec2(0.999))) +
-            texture2D(cogl_sampler0, clamp(uv + vec2(0.0, o3), vec2(0.001), vec2(0.999)))) * 0.06;
-    sum += (texture2D(cogl_sampler0, clamp(uv - vec2(0.0, o4), vec2(0.001), vec2(0.999))) +
-            texture2D(cogl_sampler0, clamp(uv + vec2(0.0, o4), vec2(0.001), vec2(0.999)))) * 0.03;
+    sum += (fgdSmooth(uv - vec2(0.0, o1)) + fgdSmooth(uv + vec2(0.0, o1))) * 0.18;
+    sum += (fgdSmooth(uv - vec2(0.0, o2)) + fgdSmooth(uv + vec2(0.0, o2))) * 0.12;
+    sum += (fgdSmooth(uv - vec2(0.0, o3)) + fgdSmooth(uv + vec2(0.0, o3))) * 0.06;
+    sum += (fgdSmooth(uv - vec2(0.0, o4)) + fgdSmooth(uv + vec2(0.0, o4))) * 0.03;
     col = sum;
 } else if (u_blur_mode < 1.5) {
     float o1 = max(0.5, strength * 0.22) * texel.y;
     float o2 = max(1.0, strength * 0.45) * texel.y;
     vec4 vBlur = smoothCol * 0.36;
-    vBlur += (texture2D(cogl_sampler0, clamp(uv - vec2(0.0, o1), vec2(0.001), vec2(0.999))) +
-              texture2D(cogl_sampler0, clamp(uv + vec2(0.0, o1), vec2(0.001), vec2(0.999)))) * 0.20;
-    vBlur += (texture2D(cogl_sampler0, clamp(uv - vec2(0.0, o2), vec2(0.001), vec2(0.999))) +
-              texture2D(cogl_sampler0, clamp(uv + vec2(0.0, o2), vec2(0.001), vec2(0.999)))) * 0.12;
+    vBlur += (fgdSmooth(uv - vec2(0.0, o1)) + fgdSmooth(uv + vec2(0.0, o1))) * 0.20;
+    vBlur += (fgdSmooth(uv - vec2(0.0, o2)) + fgdSmooth(uv + vec2(0.0, o2))) * 0.12;
     vec2 cell = floor(uv * size * 0.65);
     float h1 = fgdHash(cell) - 0.5;
     float h2 = fgdHash(cell + vec2(19.3, 47.1)) - 0.5;
     vec2 jitter = vec2(h1, h2) * max(2.0, strength * 0.34) * texel;
-    vec4 crystal = mix(
-        texture2D(cogl_sampler0, clamp(uv + jitter, vec2(0.001), vec2(0.999))),
-        texture2D(cogl_sampler1, clamp(uv + jitter, vec2(0.001), vec2(0.999))),
-        0.25
-    );
+    vec4 crystal = mix(fgdSmooth(uv + jitter), fgdSharp(uv + jitter), 0.25);
     col = mix(vBlur, crystal, 0.45);
 } else if (u_blur_mode < 2.5) {
     float o1 = max(0.5, strength * 0.18) * texel.y;
     vec4 midBlur = smoothCol * 0.44 +
-        (texture2D(cogl_sampler0, clamp(uv - vec2(0.0, o1), vec2(0.001), vec2(0.999))) +
-         texture2D(cogl_sampler0, clamp(uv + vec2(0.0, o1), vec2(0.001), vec2(0.999)))) * 0.28;
+        (fgdSmooth(uv - vec2(0.0, o1)) + fgdSmooth(uv + vec2(0.0, o1))) * 0.28;
     vec2 p = uv * size - size * 0.5;
     vec2 halfS = max(vec2(1.0), size * 0.5 - vec2(0.5));
     float rad = clamp(u_radius - 0.5, 0.0, min(halfS.x, halfS.y));
@@ -308,11 +318,9 @@ if (u_blur_mode < 0.5) {
     float bendPx = (4.0 + strength * 0.26) * pow(edgeT, 1.4);
     vec2 baseUv = clamp(uv - normal * bendPx * texel, vec2(0.001), vec2(0.999));
     vec2 dispUv = normal * (1.2 + strength * 0.05) * texel * edgeT;
-    float rr = mix(texture2D(cogl_sampler0, clamp(baseUv + dispUv, vec2(0.001), vec2(0.999))).r,
-                   texture2D(cogl_sampler1, clamp(baseUv + dispUv, vec2(0.001), vec2(0.999))).r, 0.35);
-    float gg = mix(texture2D(cogl_sampler0, baseUv).g, texture2D(cogl_sampler1, baseUv).g, 0.35);
-    float bb = mix(texture2D(cogl_sampler0, clamp(baseUv - dispUv, vec2(0.001), vec2(0.999))).b,
-                   texture2D(cogl_sampler1, clamp(baseUv - dispUv, vec2(0.001), vec2(0.999))).b, 0.35);
+    float rr = mix(fgdSmooth(baseUv + dispUv).r, fgdSharp(baseUv + dispUv).r, 0.35);
+    float gg = mix(fgdSmooth(baseUv).g, fgdSharp(baseUv).g, 0.35);
+    float bb = mix(fgdSmooth(baseUv - dispUv).b, fgdSharp(baseUv - dispUv).b, 0.35);
     col = mix(midBlur, vec4(rr, gg, bb, 1.0), 0.30 + 0.70 * edgeT);
     float specRim = smoothstep(2.5, 0.0, abs(innerDist - 1.5)) * 0.16;
     float topSheen = smoothstep(0.0, -size.y * 0.35, p.y) * 0.05;
@@ -320,51 +328,37 @@ if (u_blur_mode < 0.5) {
 } else if (u_blur_mode < 3.5) {
     vec2 mDir = normalize(vec2(1.0, 0.14)) * max(3.0, strength * 1.15) * texel;
     vec4 mAcc = vec4(0.0);
-    mAcc += mix(texture2D(cogl_sampler1, clamp(uv - mDir * 1.00, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv - mDir * 1.00, vec2(0.001), vec2(0.999))), 0.25) * 0.06;
-    mAcc += mix(texture2D(cogl_sampler1, clamp(uv - mDir * 0.75, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv - mDir * 0.75, vec2(0.001), vec2(0.999))), 0.25) * 0.09;
-    mAcc += mix(texture2D(cogl_sampler1, clamp(uv - mDir * 0.50, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv - mDir * 0.50, vec2(0.001), vec2(0.999))), 0.25) * 0.12;
-    mAcc += mix(texture2D(cogl_sampler1, clamp(uv - mDir * 0.25, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv - mDir * 0.25, vec2(0.001), vec2(0.999))), 0.25) * 0.15;
+    mAcc += mix(fgdSharp(uv - mDir * 1.00), fgdSmooth(uv - mDir * 1.00), 0.25) * 0.06;
+    mAcc += mix(fgdSharp(uv - mDir * 0.75), fgdSmooth(uv - mDir * 0.75), 0.25) * 0.09;
+    mAcc += mix(fgdSharp(uv - mDir * 0.50), fgdSmooth(uv - mDir * 0.50), 0.25) * 0.12;
+    mAcc += mix(fgdSharp(uv - mDir * 0.25), fgdSmooth(uv - mDir * 0.25), 0.25) * 0.15;
     mAcc += mix(sharpCol, smoothCol, 0.25) * 0.16;
-    mAcc += mix(texture2D(cogl_sampler1, clamp(uv + mDir * 0.25, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv + mDir * 0.25, vec2(0.001), vec2(0.999))), 0.25) * 0.15;
-    mAcc += mix(texture2D(cogl_sampler1, clamp(uv + mDir * 0.50, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv + mDir * 0.50, vec2(0.001), vec2(0.999))), 0.25) * 0.12;
-    mAcc += mix(texture2D(cogl_sampler1, clamp(uv + mDir * 0.75, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv + mDir * 0.75, vec2(0.001), vec2(0.999))), 0.25) * 0.09;
-    mAcc += mix(texture2D(cogl_sampler1, clamp(uv + mDir * 1.00, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv + mDir * 1.00, vec2(0.001), vec2(0.999))), 0.25) * 0.06;
+    mAcc += mix(fgdSharp(uv + mDir * 0.25), fgdSmooth(uv + mDir * 0.25), 0.25) * 0.15;
+    mAcc += mix(fgdSharp(uv + mDir * 0.50), fgdSmooth(uv + mDir * 0.50), 0.25) * 0.12;
+    mAcc += mix(fgdSharp(uv + mDir * 0.75), fgdSmooth(uv + mDir * 0.75), 0.25) * 0.09;
+    mAcc += mix(fgdSharp(uv + mDir * 1.00), fgdSmooth(uv + mDir * 1.00), 0.25) * 0.06;
     col = mAcc;
 } else if (u_blur_mode < 4.5) {
     vec2 toCenter = (vec2(0.5) - uv) * clamp(strength / 48.0, 0.04, 0.24);
     vec4 rAcc = mix(sharpCol, smoothCol, 0.25) * 0.20;
-    rAcc += mix(texture2D(cogl_sampler1, clamp(uv + toCenter * 0.16, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv + toCenter * 0.16, vec2(0.001), vec2(0.999))), 0.25) * 0.17;
-    rAcc += mix(texture2D(cogl_sampler1, clamp(uv + toCenter * 0.33, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv + toCenter * 0.33, vec2(0.001), vec2(0.999))), 0.25) * 0.15;
-    rAcc += mix(texture2D(cogl_sampler1, clamp(uv + toCenter * 0.50, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv + toCenter * 0.50, vec2(0.001), vec2(0.999))), 0.25) * 0.14;
-    rAcc += mix(texture2D(cogl_sampler1, clamp(uv + toCenter * 0.66, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv + toCenter * 0.66, vec2(0.001), vec2(0.999))), 0.25) * 0.12;
-    rAcc += mix(texture2D(cogl_sampler1, clamp(uv + toCenter * 0.83, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv + toCenter * 0.83, vec2(0.001), vec2(0.999))), 0.25) * 0.11;
-    rAcc += mix(texture2D(cogl_sampler1, clamp(uv + toCenter * 1.00, vec2(0.001), vec2(0.999))),
-                texture2D(cogl_sampler0, clamp(uv + toCenter * 1.00, vec2(0.001), vec2(0.999))), 0.25) * 0.11;
+    rAcc += mix(fgdSharp(uv + toCenter * 0.16), fgdSmooth(uv + toCenter * 0.16), 0.25) * 0.17;
+    rAcc += mix(fgdSharp(uv + toCenter * 0.33), fgdSmooth(uv + toCenter * 0.33), 0.25) * 0.15;
+    rAcc += mix(fgdSharp(uv + toCenter * 0.50), fgdSmooth(uv + toCenter * 0.50), 0.25) * 0.14;
+    rAcc += mix(fgdSharp(uv + toCenter * 0.66), fgdSmooth(uv + toCenter * 0.66), 0.25) * 0.12;
+    rAcc += mix(fgdSharp(uv + toCenter * 0.83), fgdSmooth(uv + toCenter * 0.83), 0.25) * 0.11;
+    rAcc += mix(fgdSharp(uv + toCenter * 1.00), fgdSmooth(uv + toCenter * 1.00), 0.25) * 0.11;
     col = rAcc;
 } else {
     float stepY = max(1.0, strength * 0.20) * texel.y;
     vec4 bSum = smoothCol;
-    bSum += texture2D(cogl_sampler0, clamp(uv + vec2(0.0, -4.0 * stepY), vec2(0.001), vec2(0.999)));
-    bSum += texture2D(cogl_sampler0, clamp(uv + vec2(0.0, -3.0 * stepY), vec2(0.001), vec2(0.999)));
-    bSum += texture2D(cogl_sampler0, clamp(uv + vec2(0.0, -2.0 * stepY), vec2(0.001), vec2(0.999)));
-    bSum += texture2D(cogl_sampler0, clamp(uv + vec2(0.0, -1.0 * stepY), vec2(0.001), vec2(0.999)));
-    bSum += texture2D(cogl_sampler0, clamp(uv + vec2(0.0,  1.0 * stepY), vec2(0.001), vec2(0.999)));
-    bSum += texture2D(cogl_sampler0, clamp(uv + vec2(0.0,  2.0 * stepY), vec2(0.001), vec2(0.999)));
-    bSum += texture2D(cogl_sampler0, clamp(uv + vec2(0.0,  3.0 * stepY), vec2(0.001), vec2(0.999)));
-    bSum += texture2D(cogl_sampler0, clamp(uv + vec2(0.0,  4.0 * stepY), vec2(0.001), vec2(0.999)));
+    bSum += fgdSmooth(uv + vec2(0.0, -4.0 * stepY));
+    bSum += fgdSmooth(uv + vec2(0.0, -3.0 * stepY));
+    bSum += fgdSmooth(uv + vec2(0.0, -2.0 * stepY));
+    bSum += fgdSmooth(uv + vec2(0.0, -1.0 * stepY));
+    bSum += fgdSmooth(uv + vec2(0.0,  1.0 * stepY));
+    bSum += fgdSmooth(uv + vec2(0.0,  2.0 * stepY));
+    bSum += fgdSmooth(uv + vec2(0.0,  3.0 * stepY));
+    bSum += fgdSmooth(uv + vec2(0.0,  4.0 * stepY));
     col = bSum / 9.0;
 }
 
@@ -398,7 +392,8 @@ function getOutputSnippet() {
 }
 
 /**
- * Full-bounds backdrop capture + 2-pass stylized blur + exact rounded SDF clip effect.
+ * Pooled full-bounds backdrop capture + 2-pass stylized blur + exact rounded SDF clip effect.
+ * Texture headroom eliminates FBO/pipeline reallocations during 60/120fps hover width changes.
  */
 const BackdropBlurEffect = GObject.registerClass({
     GTypeName: 'FgdBackdropBlurEffect',
@@ -440,13 +435,23 @@ const BackdropBlurEffect = GObject.registerClass({
 
     _ensureViewEntry(view, context, width, height) {
         let entry = this._views.get(view) ?? null;
-        if (entry && entry.context === context && entry.width === width && entry.height === height)
+        const fits = entry && entry.context === context &&
+            width <= entry.capW && height <= entry.capH;
+        if (fits) {
+            entry.usedW = width;
+            entry.usedH = height;
+            entry.p1W = Math.max(1, Math.ceil(width * 0.5));
+            entry.p1H = Math.max(1, Math.ceil(height * 0.5));
             return entry;
+        }
 
-        const capture = createRenderTarget(context, width, height);
-        const p1W = Math.max(1, Math.ceil(width * 0.5));
-        const p1H = Math.max(1, Math.ceil(height * 0.5));
-        const pass1 = createRenderTarget(context, p1W, p1H);
+        const capW = Math.max(width, Math.ceil(width * HEADROOM));
+        const capH = Math.max(height, Math.ceil(height * 1.10));
+        const p1CapW = Math.max(1, Math.ceil(capW * 0.5));
+        const p1CapH = Math.max(1, Math.ceil(capH * 0.5));
+
+        const capture = createRenderTarget(context, capW, capH);
+        const pass1 = createRenderTarget(context, p1CapW, p1CapH);
 
         const pass1Pipeline = Cogl.Pipeline.new(context);
         pass1Pipeline.set_layer_texture(0, capture.texture);
@@ -465,10 +470,14 @@ const BackdropBlurEffect = GObject.registerClass({
 
         entry = {
             context,
-            width,
-            height,
-            p1W,
-            p1H,
+            capW,
+            capH,
+            p1CapW,
+            p1CapH,
+            usedW: width,
+            usedH: height,
+            p1W: Math.max(1, Math.ceil(width * 0.5)),
+            p1H: Math.max(1, Math.ceil(height * 0.5)),
             capture,
             pass1,
             pass1Pipeline,
@@ -515,7 +524,7 @@ const BackdropBlurEffect = GObject.registerClass({
         let entry = null;
 
         if (srcFb) {
-            view = _paintedView.get_framebuffer() === srcFb ? _paintedView : _paintedView;
+            view = _paintedView;
             if (_paintedView.get_framebuffer() !== srcFb) {
                 srcFb = view.get_framebuffer();
                 geometry = viewCaptureGeometry(actor, view);
@@ -536,7 +545,6 @@ const BackdropBlurEffect = GObject.registerClass({
 
             if (movedOrResized || !entry.hasCapture) {
                 this._actorGeometry = actorGeom;
-                entry.capture.framebuffer.clear4f(Cogl.BufferBit.COLOR, 0, 0, 0, 0);
                 srcFb.blit(
                     entry.capture.framebuffer,
                     geometry.sourceX,
@@ -574,9 +582,20 @@ const BackdropBlurEffect = GObject.registerClass({
         }
 
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor || 1;
+        const srcScaleX = entry.usedW / entry.capW;
+        const srcScaleY = entry.usedH / entry.capH;
+        const srcMaxX = Math.max(0.001, (entry.usedW - 0.5) / entry.capW);
+        const srcMaxY = Math.max(0.001, (entry.usedH - 0.5) / entry.capH);
+        const p1ScaleX = entry.p1W / entry.p1CapW;
+        const p1ScaleY = entry.p1H / entry.p1CapH;
+        const p1MaxX = Math.max(0.001, (entry.p1W - 0.5) / entry.p1CapW);
+        const p1MaxY = Math.max(0.001, (entry.p1H - 0.5) / entry.p1CapH);
+
         const p1 = entry.pass1Pipeline;
-        p1.set_uniform_1f(p1.get_uniform_location('u_width'), entry.width);
-        p1.set_uniform_1f(p1.get_uniform_location('u_height'), entry.height);
+        p1.set_uniform_1f(p1.get_uniform_location('u_cap_w'), entry.capW);
+        p1.set_uniform_1f(p1.get_uniform_location('u_cap_h'), entry.capH);
+        p1.set_uniform_1f(p1.get_uniform_location('u_src_max_x'), srcMaxX);
+        p1.set_uniform_1f(p1.get_uniform_location('u_src_max_y'), srcMaxY);
         p1.set_uniform_1f(p1.get_uniform_location('u_blur_radius'), this._blurRadius * scale);
         p1.set_uniform_1f(p1.get_uniform_location('u_blur_mode'), this._blurMode);
 
@@ -590,16 +609,24 @@ const BackdropBlurEffect = GObject.registerClass({
         const p1Node = new Clutter.PipelineNode(p1);
         p1Node.set_name('FgdBlurPass1Sample');
         _paintBox.init(0, 0, entry.p1W, entry.p1H);
-        p1Node.add_rectangle(_paintBox);
+        p1Node.add_texture_rectangle(_paintBox, 0, 0, srcScaleX, srcScaleY);
         layerNode.add_child(p1Node);
 
         const out = entry.outputPipeline;
-        out.set_uniform_1f(out.get_uniform_location('u_width'), entry.width);
-        out.set_uniform_1f(out.get_uniform_location('u_height'), entry.height);
+        out.set_uniform_1f(out.get_uniform_location('u_width'), entry.usedW);
+        out.set_uniform_1f(out.get_uniform_location('u_height'), entry.usedH);
         out.set_uniform_1f(out.get_uniform_location('u_radius'), this._cornerRadius * scale);
         out.set_uniform_1f(out.get_uniform_location('u_blur_mode'), this._blurMode);
         out.set_uniform_1f(out.get_uniform_location('u_blur_radius'), this._blurRadius * scale);
         out.set_uniform_1f(out.get_uniform_location('u_brightness'), this._brightness);
+        out.set_uniform_1f(out.get_uniform_location('u_src_scale_x'), srcScaleX);
+        out.set_uniform_1f(out.get_uniform_location('u_src_scale_y'), srcScaleY);
+        out.set_uniform_1f(out.get_uniform_location('u_src_max_x'), srcMaxX);
+        out.set_uniform_1f(out.get_uniform_location('u_src_max_y'), srcMaxY);
+        out.set_uniform_1f(out.get_uniform_location('u_p1_scale_x'), p1ScaleX);
+        out.set_uniform_1f(out.get_uniform_location('u_p1_scale_y'), p1ScaleY);
+        out.set_uniform_1f(out.get_uniform_location('u_p1_max_x'), p1MaxX);
+        out.set_uniform_1f(out.get_uniform_location('u_p1_max_y'), p1MaxY);
 
         const op = actor.get_paint_opacity() / 255;
         _paintColor.init_from_4f(op, op, op, op);
@@ -608,7 +635,7 @@ const BackdropBlurEffect = GObject.registerClass({
         const outNode = new Clutter.PipelineNode(out);
         outNode.set_name('FgdBlurOutput');
         _paintBox.init(0, 0, actor.width, actor.height);
-        outNode.add_rectangle(_paintBox);
+        outNode.add_texture_rectangle(_paintBox, 0, 0, 1.0, 1.0);
         node.add_child(outNode);
     }
 

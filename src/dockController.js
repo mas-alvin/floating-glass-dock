@@ -550,8 +550,18 @@ export class DockController {
         if (!text)
             return;
 
+        const wasHidden = !this._tooltip.visible;
         this._tooltip.text = text;
-        this._tooltip.show();
+        if (wasHidden) {
+            this._tooltip.remove_all_transitions();
+            this._tooltip.opacity = 0;
+            this._tooltip.show();
+            this._tooltip.ease({
+                opacity: 255,
+                duration: 110,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+        }
 
         const [itemX] = item.get_transformed_position();
         const itemW = item.get_width();
@@ -561,9 +571,9 @@ export class DockController {
 
         const iconSize = this._settings.get_int('icon-size');
         const scale = this._settings.get_boolean('enable-magnification')
-            ? this._settings.get_double('magnification-scale')
+            ? this._magnifier.getScale(item)
             : 1.0;
-        const extraLift = Math.round((scale - 1.0) * iconSize * 0.72);
+        const extraLift = Math.round((scale - 1.0) * iconSize * 0.95);
 
         const tx = Math.round(itemX + itemW / 2 - tipW / 2);
         const ty = Math.round(dockY - tipH - 8 - extraLift);
@@ -571,7 +581,9 @@ export class DockController {
     }
 
     _hideTooltip() {
+        this._tooltip.remove_all_transitions();
         this._tooltip.hide();
+        this._tooltip.opacity = 255;
     }
 
     _syncOverviewVisibility() {
