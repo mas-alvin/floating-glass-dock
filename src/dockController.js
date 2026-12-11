@@ -31,11 +31,18 @@ export class DockController {
         this._windowTracker = Shell.WindowTracker.get_default();
 
         this._magnifier = new DockMagnifier(this._settings, () => {
+            this._positionDock();
             if (this._blurLayer?.actor?.visible)
                 this._blurLayer.actor.queue_redraw();
+            if (this._tooltip.visible && this._hoveredItem)
+                this._showTooltipFor(this._hoveredItem);
         });
         this._items = [];
         this._appItems = new Map();
+        this._hoveredItem = null;
+        this._lastPointerX = null;
+        this._lastDockRect = null;
+        this._lastStrutSignature = '';
         this._isHidden = false;
         this._rebuildIdleId = 0;
         this._strutBox = null;
@@ -55,7 +62,8 @@ export class DockController {
         this._blurLayer = createRoundedBlurLayer(
             this._settings.get_int('dock-radius'),
             this._settings.get_int('blur-radius'),
-            this._settings.get_int('blur-brightness') / 100
+            this._settings.get_int('blur-brightness') / 100,
+            this._settings.get_string('blur-style')
         );
 
         this._dockPill = new St.BoxLayout({
@@ -99,7 +107,7 @@ export class DockController {
         this._settings.connectObject('changed', (_s, key) => {
             if ([
                 'glass-theme', 'glass-opacity', 'dock-radius', 'icon-spacing', 'dock-vpadding',
-                'enable-blur', 'blur-radius', 'blur-brightness',
+                'enable-blur', 'blur-style', 'blur-radius', 'blur-brightness',
                 'border-enabled', 'border-width', 'border-color', 'border-opacity',
                 'shadow-mode', 'shadow-intensity', 'shadow-blur', 'shadow-color',
             ].includes(key)) {
@@ -107,6 +115,15 @@ export class DockController {
                 this._updateRunningStates();
                 this._positionDock();
                 this._syncStrut();
+            } else if (
+                key === 'enable-magnification' ||
+                key === 'magnification-scale' ||
+                key === 'hover-spacing'
+            ) {
+                if (this._dockHitBox.hover && this._lastPointerX !== null && this._settings.get_boolean('enable-magnification'))
+                    this._magnifier.updateAtPointer(this._items, this._lastPointerX);
+                else
+                    this._magnifier.reset(this._items, this._settings.get_boolean('enable-magnification'));
             } else if (key === 'bottom-margin') {
                 this._positionDock();
                 this._syncStrut();
@@ -156,8 +173,10 @@ export class DockController {
 
         this._dockHitBox.connect('motion-event', (_actor, event) => {
             const [stageX] = event.get_coords();
+            this._lastPointerX = stageX;
             this._magnifier.updateAtPointer(this._items, stageX);
             const item = this._findItemAtX(stageX);
+            this._hoveredItem = item;
             if (item)
                 this._showTooltipFor(item);
             return Clutter.EVENT_PROPAGATE;
@@ -169,6 +188,8 @@ export class DockController {
         });
 
         this._dockHitBox.connect('leave-event', () => {
+            this._hoveredItem = null;
+            this._lastPointerX = null;
             this._magnifier.reset(this._items, true);
             this._hideTooltip();
             this._intellihide.notifyDockHoverChanged(false);
@@ -284,6 +305,8 @@ export class DockController {
         this._lastDockSignature = signature;
 
         this._hideTooltip();
+        this._hoveredItem = null;
+        this._lastDockRect = null;
         this._magnifier.clear();
         for (const item of this._items)
             item.destroy();
@@ -392,9 +415,11 @@ export class DockController {
         const blurOn = this._settings.get_boolean('enable-blur');
         const blurRadius = this._settings.get_int('blur-radius');
         const blurBrightness = this._settings.get_int('blur-brightness') / 100;
+        const blurStyle = this._settings.get_string('blur-style') || 'gaussian';
 
         this._blurLayer.actor.visible = blurOn && blurRadius > 0;
         this._blurLayer.setCornerRadius(radius);
+        this._blurLayer.setBlurStyle(blurStyle);
         this._blurLayer.setBlurRadius(blurRadius);
         this._blurLayer.setBrightness(blurBrightness);
 
@@ -420,8 +445,6 @@ export class DockController {
         if (!monitor)
             return {x: 0, y: 0, width: 200, height: 60, bottomMargin: 8};
 
-        // Ensure _dockPill always sizes naturally from its current children.
-        this._dockPill.set_size(-1, -1);
         const [, natW] = this._dockPill.get_preferred_width(-1);
         const [, natH] = this._dockPill.get_preferred_height(-1);
         const width = Math.max(80, Math.round(natW));
@@ -435,6 +458,17 @@ export class DockController {
 
     _positionDock() {
         const rect = this._getDockRect();
+        if (
+            this._lastDockRect &&
+            this._lastDockRect.x === rect.x &&
+            this._lastDockRect.y === rect.y &&
+            this._lastDockRect.width === rect.width &&
+            this._lastDockRect.height === rect.height &&
+            this._lastDockRect.bottomMargin === rect.bottomMargin
+        ) {
+            return;
+        }
+        this._lastDockRect = rect;
         this._dockHitBox.set_position(rect.x, rect.y);
         this._dockHitBox.set_size(rect.width, rect.height + rect.bottomMargin);
         this._dockPill.set_position(0, 0);
@@ -448,6 +482,7 @@ export class DockController {
             this._settings.get_boolean('reserve-space');
 
         if (!wantStrut) {
+            this._lastStrutSignature = 'off';
             if (this._strutBox) {
                 Main.layoutManager.removeChrome(this._strutBox);
                 this._strutBox.destroy();
@@ -456,6 +491,18 @@ export class DockController {
             }
             return;
         }
+
+        const idx = Main.layoutManager.primaryIndex;
+        const monitor = Main.layoutManager.monitors[idx];
+        const rect = this._getDockRect();
+        if (!monitor)
+            return;
+
+        const totalH = rect.height + rect.bottomMargin + 4;
+        const sig = `${monitor.x},${monitor.y},${monitor.width},${monitor.height},${totalH}`;
+        if (this._strutBox && this._lastStrutSignature === sig)
+            return;
+        this._lastStrutSignature = sig;
 
         if (!this._strutBox) {
             this._strutBox = new St.Widget({
@@ -468,15 +515,9 @@ export class DockController {
             });
         }
 
-        const idx = Main.layoutManager.primaryIndex;
-        const monitor = Main.layoutManager.monitors[idx];
-        const rect = this._getDockRect();
-        if (monitor) {
-            const totalH = rect.height + rect.bottomMargin + 4;
-            this._strutBox.set_position(monitor.x, monitor.y + monitor.height - totalH);
-            this._strutBox.set_size(monitor.width, totalH);
-            Main.layoutManager._queueUpdateRegions?.();
-        }
+        this._strutBox.set_position(monitor.x, monitor.y + monitor.height - totalH);
+        this._strutBox.set_size(monitor.width, totalH);
+        Main.layoutManager._queueUpdateRegions?.();
     }
 
     _syncOverviewDash() {

@@ -36,6 +36,7 @@ const BaseDockItem = GObject.registerClass({
         this._bounceGen = 0;
 
         this._iconBin = new St.Bin({
+            x_expand: true,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
             style_class: 'fgd-icon-bin',
@@ -53,6 +54,7 @@ const BaseDockItem = GObject.registerClass({
 
         // Fixed-height slot ensures running and non-running icons always align identically.
         this._indicatorSlot = new St.Bin({
+            x_expand: true,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
             height: 6,
@@ -98,7 +100,7 @@ const BaseDockItem = GObject.registerClass({
             scale_x: 0.90,
             scale_y: 0.90,
             translation_y: 2,
-            duration: 65,
+            duration: 75,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             onComplete: () => {
                 if (this._isDestroyed || !this._clickWrapper)
@@ -107,15 +109,15 @@ const BaseDockItem = GObject.registerClass({
                     scale_x: 1.0,
                     scale_y: 1.0,
                     translation_y: -jump,
-                    duration: 120,
-                    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                    duration: 165,
+                    mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
                     onComplete: () => {
                         if (this._isDestroyed || !this._clickWrapper)
                             return;
                         this._clickWrapper.ease({
                             translation_y: 0,
-                            duration: 140,
-                            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                            duration: 185,
+                            mode: Clutter.AnimationMode.EASE_IN_QUAD,
                         });
                     },
                 });
@@ -132,6 +134,9 @@ const BaseDockItem = GObject.registerClass({
         const gen = ++this._bounceGen;
         const jump = Math.max(6, this._settings.get_int('bounce-height'));
         const minBounces = Math.max(1, this._settings.get_int('bounce-count'));
+        const cycleMs = Math.max(280, Math.min(1200, this._settings.get_int('bounce-duration')));
+        const upMs = Math.round(cycleMs * 0.48);
+        const downMs = Math.round(cycleMs * 0.52);
         const maxBounces = Math.max(minBounces, 8);
         let completed = 0;
 
@@ -144,14 +149,14 @@ const BaseDockItem = GObject.registerClass({
                 scale_x: 1.0,
                 scale_y: 1.0,
                 translation_y: -jump,
-                duration: 175,
-                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                duration: upMs,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
                 onComplete: () => {
                     if (this._isDestroyed || !this._clickWrapper || gen !== this._bounceGen)
                         return;
                     this._clickWrapper.ease({
                         translation_y: 0,
-                        duration: 185,
+                        duration: downMs,
                         mode: Clutter.AnimationMode.EASE_IN_QUAD,
                         onComplete: () => {
                             if (this._isDestroyed || !this._clickWrapper || gen !== this._bounceGen)
@@ -175,7 +180,7 @@ const BaseDockItem = GObject.registerClass({
             scale_x: 0.90,
             scale_y: 0.90,
             translation_y: 2,
-            duration: 60,
+            duration: 85,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             onComplete: () => {
                 if (this._isDestroyed || !this._clickWrapper || gen !== this._bounceGen)

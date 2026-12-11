@@ -11,6 +11,15 @@ const SHADOW_MODES = [
     {nick: 'inside', label: 'Inside Inner Shadow'},
 ];
 
+const BLUR_STYLES = [
+    {nick: 'gaussian', label: 'Gaussian Blur (Smooth Standard)'},
+    {nick: 'frosted', label: 'Frosted Crystal (Fine Grain)'},
+    {nick: 'liquid', label: 'Liquid Glass (Edge Refraction)'},
+    {nick: 'motion', label: 'Motion Blur (Directional Streak)'},
+    {nick: 'radial', label: 'Radial Zoom Blur'},
+    {nick: 'box', label: 'Soft Mist (Box / Bokeh Blur)'},
+];
+
 const GLASS_THEMES = [
     {nick: 'auto', label: 'Auto (Follow System Light/Dark)'},
     {nick: 'light', label: 'Light Frosted Glass'},
@@ -48,7 +57,7 @@ export default class FloatingGlassDockPreferences extends ExtensionPreferences {
 
         window.add(this._buildAppearancePage(settings));
         window.add(this._buildBehaviorPage(window, settings));
-        window.add(this._buildItemsPage(settings));
+        window.add(this._buildItemsPage(window, settings));
     }
 
     _buildAppearancePage(settings) {
@@ -69,9 +78,16 @@ export default class FloatingGlassDockPreferences extends ExtensionPreferences {
         glassGroup.add(this._switchRow(
             settings,
             'enable-blur',
-            'Frosted Background Blur',
-            'Apply real-time Gaussian background blur behind the dock pill.'
+            'Background Glass Blur',
+            'Apply real-time background blur behind the dock pill.'
         ));
+        const blurStyleRow = this._comboRow(
+            settings,
+            'blur-style',
+            'Blur Style',
+            'Choose Gaussian, Frosted Crystal, Liquid Glass, Motion, Radial, or Box blur.',
+            BLUR_STYLES
+        );
         const blurRadiusRow = this._scaleRow(
             settings, 'blur-radius', 'Blur Intensity (px)', null, 0, 64, 2, [0, 16, 28, 44, 60]
         );
@@ -80,11 +96,13 @@ export default class FloatingGlassDockPreferences extends ExtensionPreferences {
         );
         const syncBlurSensitive = () => {
             const blurOn = settings.get_boolean('enable-blur');
+            blurStyleRow.set_sensitive(blurOn);
             blurRadiusRow.set_sensitive(blurOn);
             blurBrightRow.set_sensitive(blurOn);
         };
         syncBlurSensitive();
         settings.connect('changed::enable-blur', syncBlurSensitive);
+        glassGroup.add(blurStyleRow);
         glassGroup.add(blurRadiusRow);
         glassGroup.add(blurBrightRow);
 
@@ -182,12 +200,25 @@ export default class FloatingGlassDockPreferences extends ExtensionPreferences {
             0.05,
             [1.2, 1.4, 1.6]
         );
+        const hoverSpacingRow = this._scaleRow(
+            settings,
+            'hover-spacing',
+            'Expanded Hover Spacing (px)',
+            'Extra horizontal gap between magnified icons (dock length expands dynamically).',
+            0,
+            24,
+            1,
+            [0, 6, 12, 18, 24]
+        );
         const syncMagSensitive = () => {
-            magScaleRow.set_sensitive(settings.get_boolean('enable-magnification'));
+            const on = settings.get_boolean('enable-magnification');
+            magScaleRow.set_sensitive(on);
+            hoverSpacingRow.set_sensitive(on);
         };
         syncMagSensitive();
         settings.connect('changed::enable-magnification', syncMagSensitive);
         effectsGroup.add(magScaleRow);
+        effectsGroup.add(hoverSpacingRow);
 
         effectsGroup.add(this._comboRow(
             settings, 'indicator-style', 'Running App Indicator', null, INDICATOR_STYLES
@@ -210,15 +241,22 @@ export default class FloatingGlassDockPreferences extends ExtensionPreferences {
             'Number of jumps when opening an app (continues longer if still loading).',
             1, 8, 1, [1, 3, 5, 8]
         );
+        const bounceDurationRow = this._scaleRow(
+            settings, 'bounce-duration', 'Bounce Cycle Duration (ms)',
+            'Higher values make each jump slower and more relaxed.',
+            280, 1200, 20, [360, 680, 960, 1200]
+        );
         const syncBounceSens = () => {
             const on = settings.get_boolean('enable-launch-bounce');
             bounceHeightRow.set_sensitive(on);
             bounceCountRow.set_sensitive(on);
+            bounceDurationRow.set_sensitive(on);
         };
         syncBounceSens();
         settings.connect('changed::enable-launch-bounce', syncBounceSens);
         effectsGroup.add(bounceHeightRow);
         effectsGroup.add(bounceCountRow);
+        effectsGroup.add(bounceDurationRow);
 
         page.add(effectsGroup);
         return page;
@@ -292,7 +330,7 @@ export default class FloatingGlassDockPreferences extends ExtensionPreferences {
         return page;
     }
 
-    _buildItemsPage(settings) {
+    _buildItemsPage(window, settings) {
         const page = new Adw.PreferencesPage({
             title: 'Dock Items',
             icon_name: 'view-app-grid-symbolic',

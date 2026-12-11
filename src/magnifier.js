@@ -1,7 +1,8 @@
 import GLib from 'gi://GLib';
 
 /**
- * Applies smooth 60fps interpolated macOS-style hover magnification across dock items.
+ * Applies smooth 60fps interpolated macOS-style hover magnification, dynamic per-icon
+ * horizontal spacing so magnified icons never overlap, and dynamic dock width expansion.
  */
 export class DockMagnifier {
     /**
@@ -19,7 +20,7 @@ export class DockMagnifier {
     _stateFor(item) {
         let s = this._states.get(item);
         if (!s) {
-            s = {current: 1.0, target: 1.0};
+            s = {current: 1.0, target: 1.0, lastSlotWidth: -1};
             this._states.set(item, s);
         }
         return s;
@@ -40,7 +41,7 @@ export class DockMagnifier {
 
         const iconSize = this._settings.get_int('icon-size');
         const maxScale = Math.max(1.0, Math.min(1.8, this._settings.get_double('magnification-scale')));
-        const radius = Math.max(iconSize * 2.6, 104);
+        const radius = Math.max(iconSize * 2.8, 120);
 
         for (const item of items) {
             const state = this._stateFor(item);
@@ -71,7 +72,7 @@ export class DockMagnifier {
     }
 
     /**
-     * Smoothly animate all dock items back to resting 1.0x scale.
+     * Smoothly animate all dock items back to resting 1.0x scale and natural width.
      *
      * @param {Array<import('gi://St').Widget>} items
      * @param {boolean} animate
@@ -83,6 +84,10 @@ export class DockMagnifier {
             state.target = 1.0;
             if (!animate) {
                 state.current = 1.0;
+                if (state.lastSlotWidth !== -1) {
+                    item.set_width(-1);
+                    state.lastSlotWidth = -1;
+                }
                 const target = item.getMagnifyActor?.();
                 if (target) {
                     target.set_scale(1.0, 1.0);
@@ -90,10 +95,12 @@ export class DockMagnifier {
                 }
             }
         }
-        if (animate)
+        if (animate) {
             this._ensureTicker();
-        else
+        } else {
             this._stopTicker();
+            this._onFrame?.();
+        }
     }
 
     clear() {
@@ -107,6 +114,7 @@ export class DockMagnifier {
 
         this._animId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
             const iconSize = this._settings.get_int('icon-size');
+            const hoverSpacing = Math.max(0, this._settings.get_int('hover-spacing'));
             let settled = true;
 
             for (const item of this._trackedItems) {
@@ -119,14 +127,28 @@ export class DockMagnifier {
                 const state = this._stateFor(item);
                 const diff = state.target - state.current;
                 if (Math.abs(diff) > 0.002) {
-                    state.current += diff * 0.28;
+                    state.current += diff * 0.24;
                     settled = false;
                 } else {
                     state.current = state.target;
                 }
 
                 targetActor.set_scale(state.current, state.current);
-                targetActor.translation_y = -((state.current - 1.0) * iconSize * 0.28);
+                targetActor.translation_y = -((state.current - 1.0) * iconSize * 0.25);
+
+                if (state.current <= 1.003) {
+                    if (state.lastSlotWidth !== -1) {
+                        item.set_width(-1);
+                        state.lastSlotWidth = -1;
+                    }
+                } else {
+                    const extraWidth = Math.round((state.current - 1.0) * (iconSize + hoverSpacing * 2));
+                    const slotW = iconSize + extraWidth;
+                    if (state.lastSlotWidth !== slotW) {
+                        item.set_width(slotW);
+                        state.lastSlotWidth = slotW;
+                    }
+                }
             }
 
             this._onFrame?.();
