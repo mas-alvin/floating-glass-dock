@@ -6,9 +6,11 @@ import GLib from 'gi://GLib';
 export class DockMagnifier {
     /**
      * @param {import('gi://Gio').Settings} settings
+     * @param {(() => void)|null} onFrame
      */
-    constructor(settings) {
+    constructor(settings, onFrame = null) {
         this._settings = settings;
+        this._onFrame = onFrame;
         this._states = new WeakMap();
         this._trackedItems = [];
         this._animId = 0;
@@ -126,6 +128,8 @@ export class DockMagnifier {
                 targetActor.set_scale(state.current, state.current);
                 targetActor.translation_y = -((state.current - 1.0) * iconSize * 0.28);
             }
+
+            this._onFrame?.();
 
             if (settled) {
                 this._animId = 0;

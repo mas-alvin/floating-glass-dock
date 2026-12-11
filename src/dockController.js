@@ -30,7 +30,10 @@ export class DockController {
         this._appSystem = Shell.AppSystem.get_default();
         this._windowTracker = Shell.WindowTracker.get_default();
 
-        this._magnifier = new DockMagnifier(this._settings);
+        this._magnifier = new DockMagnifier(this._settings, () => {
+            if (this._blurLayer?.actor?.visible)
+                this._blurLayer.actor.queue_redraw();
+        });
         this._items = [];
         this._appItems = new Map();
         this._isHidden = false;
@@ -46,6 +49,7 @@ export class DockController {
             track_hover: true,
             layout_manager: new Clutter.FixedLayout(),
             style_class: 'fgd-hit-box',
+            style: 'background-color: transparent; border: none; box-shadow: none;',
         });
 
         this._blurLayer = createRoundedBlurLayer(
@@ -56,7 +60,7 @@ export class DockController {
 
         this._dockPill = new St.BoxLayout({
             reactive: true,
-            track_hover: true,
+            track_hover: false,
             y_align: Clutter.ActorAlign.END,
             style_class: 'fgd-dock-pill',
         });

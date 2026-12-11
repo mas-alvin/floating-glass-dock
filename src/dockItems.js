@@ -20,10 +20,11 @@ const BaseDockItem = GObject.registerClass({
         super._init({
             vertical: true,
             reactive: true,
-            track_hover: true,
+            track_hover: false,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.END,
             style_class: 'fgd-item',
+            style: 'background-color: transparent; background-image: none; border: none; box-shadow: none;',
         });
 
         this._labelText = labelText;
@@ -38,12 +39,14 @@ const BaseDockItem = GObject.registerClass({
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
             style_class: 'fgd-icon-bin',
+            style: 'background-color: transparent; background-image: none; border: none; box-shadow: none;',
         });
         this._iconBin.set_pivot_point(0.5, 1.0);
 
         this._clickWrapper = new St.Bin({
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
+            style: 'background-color: transparent; background-image: none; border: none; box-shadow: none;',
         });
         this._clickWrapper.set_pivot_point(0.5, 0.5);
         this._iconBin.set_child(this._clickWrapper);
@@ -66,10 +69,6 @@ const BaseDockItem = GObject.registerClass({
 
         this.add_child(this._iconBin);
         this.add_child(this._indicatorSlot);
-
-        this.connect('notify::hover', () => {
-            this._onHoverChanged?.(this, this.hover);
-        });
     }
 
     setIconChild(actor) {
