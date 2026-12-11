@@ -184,8 +184,15 @@ export class DockController {
             return Clutter.EVENT_PROPAGATE;
         });
 
-        this._dockHitBox.connect('enter-event', () => {
+        this._dockHitBox.connect('enter-event', (_actor, event) => {
             this._intellihide.notifyDockHoverChanged(true);
+            const [stageX] = event.get_coords();
+            this._lastPointerX = stageX;
+            this._magnifier.updateAtPointer(this._items, stageX);
+            const item = this._findItemAtX(stageX);
+            this._hoveredItem = item;
+            if (item)
+                this._showTooltipFor(item);
             return Clutter.EVENT_PROPAGATE;
         });
 
