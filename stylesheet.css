@@ -2,14 +2,22 @@
 
 .fgd-hit-box,
 .fgd-hit-box:hover,
-.fgd-hit-box:focus {
+.fgd-hit-box:focus,
+.fgd-hit-box:active,
+.fgd-hit-box:checked {
     background-color: transparent;
+    background-image: none;
     border: none;
     box-shadow: none;
+    outline: none;
 }
 
-.fgd-dock-pill {
+.fgd-dock-pill,
+.fgd-dock-pill:hover,
+.fgd-dock-pill:focus,
+.fgd-dock-pill:active {
     box-shadow: none;
+    outline: none;
 }
 
 .fgd-item,
@@ -17,16 +25,25 @@
 .fgd-item:focus,
 .fgd-item:active,
 .fgd-item:checked,
+.fgd-item:selected,
 .fgd-icon-bin,
 .fgd-icon-bin:hover,
 .fgd-icon-bin:focus,
-.fgd-icon-bin:active {
+.fgd-icon-bin:active,
+.fgd-icon-bin:checked,
+.fgd-icon-bin:selected,
+.fgd-utility-icon,
+.fgd-utility-icon:hover,
+.fgd-utility-icon:focus,
+.fgd-utility-icon:active,
+.fgd-utility-icon:checked {
     padding: 0;
     margin: 0;
     background-color: transparent;
     background-image: none;
     border: none;
     box-shadow: none;
+    outline: none;
 }
 
 .fgd-utility-icon {

@@ -53,10 +53,11 @@ export class DockController {
         // bottom edge of the screen still triggers smooth icon magnification and clicks.
         this._dockHitBox = new St.Widget({
             reactive: true,
+            can_focus: false,
             track_hover: true,
             layout_manager: new Clutter.FixedLayout(),
             style_class: 'fgd-hit-box',
-            style: 'background-color: transparent; border: none; box-shadow: none;',
+            style: 'background-color: transparent; border: none; box-shadow: none; outline: none;',
         });
 
         this._blurLayer = createRoundedBlurLayer(
@@ -68,6 +69,7 @@ export class DockController {
 
         this._dockPill = new St.BoxLayout({
             reactive: true,
+            can_focus: false,
             track_hover: false,
             y_align: Clutter.ActorAlign.END,
             style_class: 'fgd-dock-pill',

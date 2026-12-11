@@ -20,11 +20,12 @@ const BaseDockItem = GObject.registerClass({
         super._init({
             vertical: true,
             reactive: true,
+            can_focus: false,
             track_hover: false,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.END,
             style_class: 'fgd-item',
-            style: 'background-color: transparent; background-image: none; border: none; box-shadow: none;',
+            style: 'background-color: transparent; background-image: none; border: none; box-shadow: none; outline: none;',
         });
 
         this._labelText = labelText;
@@ -36,36 +37,43 @@ const BaseDockItem = GObject.registerClass({
         this._bounceGen = 0;
 
         this._iconBin = new St.Bin({
+            can_focus: false,
+            track_hover: false,
             x_expand: true,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
             style_class: 'fgd-icon-bin',
-            style: 'background-color: transparent; background-image: none; border: none; box-shadow: none;',
+            style: 'background-color: transparent; background-image: none; border: none; box-shadow: none; outline: none;',
         });
         this._iconBin.set_pivot_point(0.5, 1.0);
 
         this._clickWrapper = new St.Bin({
+            can_focus: false,
+            track_hover: false,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
-            style: 'background-color: transparent; background-image: none; border: none; box-shadow: none;',
+            style: 'background-color: transparent; background-image: none; border: none; box-shadow: none; outline: none;',
         });
         this._clickWrapper.set_pivot_point(0.5, 0.5);
         this._iconBin.set_child(this._clickWrapper);
 
         // Fixed-height slot ensures running and non-running icons always align identically.
         this._indicatorSlot = new St.Bin({
+            can_focus: false,
+            track_hover: false,
             x_expand: true,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
             height: 6,
-            style: 'margin-top: 2px; background-color: transparent;',
+            style: 'margin-top: 2px; background-color: transparent; border: none; box-shadow: none;',
         });
         this._indicator = new St.Widget({
+            can_focus: false,
             width: 4,
             height: 4,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
-            style: 'background-color: transparent; border-radius: 999px;',
+            style: 'background-color: transparent; border-radius: 999px; border: none; box-shadow: none;',
         });
         this._indicatorSlot.set_child(this._indicator);
 
@@ -74,7 +82,20 @@ const BaseDockItem = GObject.registerClass({
     }
 
     setIconChild(actor) {
+        if (actor) {
+            actor.reactive = false;
+            actor.can_focus = false;
+            actor.track_hover = false;
+            actor.set_style?.('background-color: transparent; background-image: none; border: none; box-shadow: none; outline: none;');
+        }
         this._clickWrapper.set_child(actor);
+    }
+
+    _clearFocusAndPseudoClasses() {
+        this.set_style_pseudo_class(null);
+        this._iconBin?.set_style_pseudo_class(null);
+        this._clickWrapper?.set_style_pseudo_class(null);
+        this._indicatorSlot?.set_style_pseudo_class(null);
     }
 
     getTooltipText() {
@@ -209,6 +230,10 @@ const BaseDockItem = GObject.registerClass({
 
         this._contextMenu = new PopupMenu.PopupMenu(this, 0.5, St.Side.BOTTOM);
         this._contextMenu.actor.add_style_class_name('fgd-popup-menu');
+        this._contextMenu.connect('open-state-changed', (_m, isOpen) => {
+            if (!isOpen)
+                this._clearFocusAndPseudoClasses();
+        });
         Main.uiGroup.add_child(this._contextMenu.actor);
         this._contextMenu.actor.hide();
 
@@ -253,6 +278,7 @@ export const DockAppItem = GObject.registerClass({
         this.updateVisuals(palette);
 
         this.connect('button-press-event', (_actor, event) => {
+            this._clearFocusAndPseudoClasses();
             const btn = event.get_button();
             if (btn === 1) {
                 this.triggerPrimaryClick();
@@ -267,6 +293,11 @@ export const DockAppItem = GObject.registerClass({
                 this.triggerContextMenu();
                 return Clutter.EVENT_STOP;
             }
+            return Clutter.EVENT_PROPAGATE;
+        });
+
+        this.connect('button-release-event', () => {
+            this._clearFocusAndPseudoClasses();
             return Clutter.EVENT_PROPAGATE;
         });
     }
@@ -410,10 +441,16 @@ export const DockActionItem = GObject.registerClass({
         this.updateVisuals();
 
         this.connect('button-press-event', (_actor, event) => {
+            this._clearFocusAndPseudoClasses();
             if (event.get_button() === 1) {
                 this.triggerPrimaryClick();
                 return Clutter.EVENT_STOP;
             }
+            return Clutter.EVENT_PROPAGATE;
+        });
+
+        this.connect('button-release-event', () => {
+            this._clearFocusAndPseudoClasses();
             return Clutter.EVENT_PROPAGATE;
         });
     }
@@ -461,6 +498,7 @@ export const DockTrashItem = GObject.registerClass({
         this._refreshTrashState();
 
         this.connect('button-press-event', (_actor, event) => {
+            this._clearFocusAndPseudoClasses();
             const btn = event.get_button();
             if (btn === 1) {
                 this.triggerPrimaryClick();
@@ -470,6 +508,11 @@ export const DockTrashItem = GObject.registerClass({
                 this.triggerContextMenu();
                 return Clutter.EVENT_STOP;
             }
+            return Clutter.EVENT_PROPAGATE;
+        });
+
+        this.connect('button-release-event', () => {
+            this._clearFocusAndPseudoClasses();
             return Clutter.EVENT_PROPAGATE;
         });
     }
